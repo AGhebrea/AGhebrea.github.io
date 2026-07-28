@@ -39,4 +39,6 @@ do_something(dst);
 ```
 It doesn't have to be *realloc*, there are plenty of such functions that can be found when reading the code. 
 
+# Conclusion
+
 All of this being said, the best flows analyzed came when I manually marked some memcpy-like functions and reviewed usages in the codebase. Essentially the meat of the technique is trying to read code and seeing what can get misused or if I am lucky, finding obviously wrong code. The shortcuts just try to guide me to the most relevant code. I developed this because I found it really implausible to read all of radare2 codebase, I wanted a way to get to the relevant code.
