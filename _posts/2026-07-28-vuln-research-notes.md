@@ -8,6 +8,8 @@ date: 2026-07-28
 This is a short post, I want to have a thing to point to when needed, as to not flood the comms channel with a wall of text or surprise TED talk.
 
 # The technique
+Here's how I decide what's worth reading.
+
 I developed this on the radare2 codebase.
 For now I focus on memcpy-like functions calls and write operations. The high level is this, I rank functions, with one joern script, based on number of writes, if the write is user tainted or if the write is in a loop then it is worth more points. From the ranking that results, I try to read the functions with references over a certain threshold and try to eval if they can be misused. The simplest misuse pattern is where a function behaves like memcpy. Those memcpy-like functions are passed to another script which is another scanner for danger patterns. The danger patterns scanner has only two patterns implemented, I will extend it with more because it seems like the technique is decent enough to invest more time in it. For now the scanner looks for two types of bugs, one is "alloc != copy", the other one is "computed offset or index".
 
