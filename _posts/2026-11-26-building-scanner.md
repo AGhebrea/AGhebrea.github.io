@@ -122,8 +122,8 @@ score  3  [alloc != copy [ UNKNOWN-CAP  reach=[ (r_buf_size (reply)) ] ]]  [INTE
    thru : buf_get_size -> r_buf_size -> gprobe_read  
 ```  
 This was a bug, reported and fixed here:  
-- https://github.com/radareorg/radare2/issues/26411  
-- https://github.com/radareorg/radare2/pull/26412  
+- [Issue on github](https://github.com/radareorg/radare2/issues/26411)  
+- [PR on github](https://github.com/radareorg/radare2/pull/26412)  
   
 The gist of the bug is that the caller provided buffer capacity, but the actual copy size came from the reply of the gprobe device.  
 
