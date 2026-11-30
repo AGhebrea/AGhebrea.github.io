@@ -7,12 +7,12 @@ date: 2026-11-26
 # Intro  
 A description of a scanner I've written and used to find some memory corruption bugs along with the story of its making.  
 To put the usefulness of such a sieve in context:  
-A grep for memcpy-like function usage yields 4300 hits. Approx triage time, like 80-110 hours. (approx for my read skill)  
+A grep for memcpy-like function calls yields 4300 hits. Approx triage time, like 80-110 hours. (approx for my read skill)  
 Simple joern script to eliminate candidates where the length argument is guarded either by a call to min or by a control structure which compares length to some other value. Yielded 1800 hits. Around 30 - 50 hours triage time.  
 I got it down to 250 hits and around 5 hours for triage.  
   
 # The scanner:  
-The actual scanner ended up being only the **alloc != copy**, I'll give another example of pattern as a freebie.  
+The actual scanner ended up looking for the **alloc != copy** pattern, I'll give another example of pattern as a freebie.  
 ## alloc != copy  
 For every memcpy-like function call, flag if the expression for the buffer size and the expression for the copy length are not equal. I've written a simplification pass that tries to normalize both the alloc expression and copy expression. The normalization is something like this:
 ```c  
@@ -31,7 +31,7 @@ I chose to do this to lower false positives, for example, this next pattern was 
 dst = malloc(rows*(col + 1))  
 memcpy(dst, src, rows*cols)   
 ```  
-The scanner does not do interprocedural taint analysis to figure out the alloc size if it does not find it, it just flags it as **UNKNOWN-CAP** and I'll review it on my own. A interprocedura taint analysis pass on those would be doable with joern, it has one small quirk. I wanted the scan to be as simple as possible and it only reported 
+The scanner does not do interprocedural taint analysis to figure out the alloc size. If it does not find the alloc size, it just flags it as **UNKNOWN-CAP** and I'll review it on my own. A interprocedural taint analysis pass on those would be doable with joern, it has one small quirk and I wanted the scan to be as simple as possible.
   
 ## computed offset or index   
 The idea has potential but I did not explore it fully.  
@@ -49,11 +49,11 @@ Specifically more control over what I find. You start fuzzing and you get whatev
 Immagine that I knew nothing about doing VR, and wanted to learn. what better way than actually doing it ?  
 I knew that writing past the end of a buffer can cause unexpected behavior and lead to issues, very cool stuff, however, at the time, I did not really know how to go about finding those bugs in real code. radare2 has like 1.1M SLOC. **_Where bugs ?_**  
   
-I wanted to focus on OOB Writes, specifically incorrect usage of memcpy-like functions. Capacity of buffer should be smaller than the length argument. The naive thing that I tried was to list all memcpy-like functions that had user tainted length parameter. I got a lot of hits, I did not record how many. The verification process was quite brutal, I immagine that is what factory work is like.  
+I wanted to focus on OOB Writes, specifically incorrect usage of memcpy-like functions. Capacity of buffer should be smaller than the length argument. The naive thing that I tried was to list all memcpy-like functions that had user tainted length parameter. I got a lot of hits, I did not record how many. The verification process was quite brutal, I immagine that is assembly line work is like.  
   
 ## Code comprehension saga  
 After the naive attempt I tried to do something relatively more methodical.  
-I was searching for functions that can be misused and for their misuse patterns. It might sound vague but that was my ojective and the results are as you'd expect.  
+I was searching for functions that can be misused and for their wrong usages. It might sound vague but that was my ojective and the results are as you'd expect.  
 An example, if a reference for a field of a struct gets held across a **_forbidden_** boundary. See:  
 ```c  
 char* dst = ref->ptr;  
@@ -71,9 +71,9 @@ I also tried ranking the functions by cyclomatic complexity and write complexity
   
 ## The threshold  
 The event which lead to the actual scanner.  
-Think about the standard memcpy signature, **_memcpy(dst, src, len)_**, I wanted to find usages where **dst** buffer capacity <= **len**. I was thinking of implementing some sort of range analysis in order to find bad usages of memcpy-like functions. Proper range analysis was a bit too complex for my tolerance but I was thinking, if I figure out alloc size, write size and max size, I could then flag wrong or dubious examples based on strings alone. I did not implement max size. Nor does my write size and alloc size resolve to a range, like in range analysis. I just compare expressions as strings and flag them for future review.  
+Think about the standard memcpy signature, **_memcpy(dst, src, len)_**, I wanted to find usages where **dst** buffer capacity <= **len**. I was thinking of implementing some sort of range analysis in order to find bad usages of memcpy-like functions. Proper range analysis was a bit too complex for my tolerance. I thought, if I figure out alloc size, write size and max size, I could then flag wrong or dubious examples based on strings alone. I did not implement max size. Nor does my write size and alloc size resolve to a range, like in range analysis. I just compare expressions as strings and flag them for future review.  
   
-Since I relied on memcpy-like functions in the **alloc != copy** scan, I wanted to find as many memcpy-like functions in the code. What I ended up doing was write a joern query to surface memcpy-like functions. A sort of code cartography technique.  
+Since I relied on memcpy-like functions in the **alloc != copy** scan, I wanted to find as many such functions in the code. What I ended up doing was write a joern query to find them. A sort of code cartography technique.  
 The substance of the query for finding memcpy-like functions is to look at the parameters of the functions, if one is used as source and another as destination in a copy loop, or if they are passed as arguments to a memcpy-like function, that function will be flagged.  
   
 # The results:  
@@ -128,5 +128,5 @@ This was a bug, reported and fixed here:
 The gist of the bug is that the caller provided buffer capacity, but the actual copy size came from the reply of the gprobe device.  
 
 # Conclusions  
-10/10 would do again. At the time of writing, around 4 months have passed since I've done this and I've understood the value of simplicity. When writing this I was always thinking that this is too simple, nothing good will come out of it. Now that I've seen what darkness comes from high complexity, I think it is good to KISS most of the time.  
+10/10 would do again. At the time of writing, around 4 months have passed since I've done this and I've understood the value of simplicity. When working on this I was always thinking that this is too simple, nothing good will come out of it. Now that I've seen what darkness comes from high complexity, I think it is good to KISS most of the time.  
 Some of the ideas that I've presented here ended up being quite solid and I've used them with some moderate success. There's also lots of room for improvement. I'll write some blog posts in the future about those.  
