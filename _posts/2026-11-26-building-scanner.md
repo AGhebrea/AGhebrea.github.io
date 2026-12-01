@@ -31,15 +31,14 @@ I chose to do this to lower false positives, for example, this next pattern was 
 dst = malloc(rows*(col + 1))  
 memcpy(dst, src, rows*cols)   
 ```  
-The scanner does not do interprocedural taint analysis to figure out the alloc size. If it does not find the alloc size, it just flags it as **UNKNOWN-CAP** and I'll review it on my own. A interprocedural taint analysis pass on those would be doable with joern, it has one small quirk and I wanted the scan to be as simple as possible.
+The scanner does not do interprocedural taint analysis to figure out the alloc size. If it does not find the alloc size, it just flags it as **UNKNOWN-CAP** and I'll review it on my own. A interprocedural taint analysis pass on those would be doable with joern but there is one small quirk and I wanted the scan to be as simple as possible.
   
-## computed offset or index   
-The idea has potential but I did not explore it fully.  
+## computed offset or index    
 Flags if the computed offset or index is a user input tainted math expression.  
 ```c  
 buffer[user_tainted + index] = some_value  
 ```  
-This one is a chatty scanner and needs to be improved, I actually did not use it that much. One simple improvement is to check if the **user_tainted** is checked in some way in a control structure which guards the block. The options are truly endless.  
+The idea has merit but this one is a chatty scanner and needs to be improved. One simple improvement is to check if the **user_tainted** is checked in some way in a control structure which guards the block. The options are truly endless.  
   
 # Context && Story:  
 This is the story of how I ended up writing the **alloc != copy** scanner.  
@@ -49,7 +48,7 @@ Specifically more control over what I find. You start fuzzing and you get whatev
 Immagine that I knew nothing about doing VR, and wanted to learn. what better way than actually doing it ?  
 I knew that writing past the end of a buffer can cause unexpected behavior and lead to issues, very cool stuff, however, at the time, I did not really know how to go about finding those bugs in real code. radare2 has like 1.1M SLOC. **_Where bugs ?_**  
   
-I wanted to focus on OOB Writes, specifically incorrect usage of memcpy-like functions. Capacity of buffer should be smaller than the length argument. The naive thing that I tried was to list all memcpy-like functions that had user tainted length parameter. I got a lot of hits, I did not record how many. The verification process was quite brutal, I immagine that is assembly line work is like.  
+I wanted to focus on OOB Writes, specifically incorrect usage of memcpy-like functions. Capacity of buffer should be smaller than the length argument. The naive thing that I tried was to list all memcpy-like functions that had user tainted length parameter. I got a lot of hits, I did not record how many. The verification process was quite brutal, I immagine that is what assembly line work feels like.  
   
 ## Code comprehension saga  
 After the naive attempt I tried to do something relatively more methodical.  
@@ -67,11 +66,11 @@ While doing manual auditing I started understanding that reading code at around 
 I had a small tangent where I was thinking that functions that expand data such as decompression, unpacking, decoding && hex conversion routines have more potential for having out of bounds writes. However if I focus on finding the smallest operations that are wrong I can cast a wider net, and not have to do SW recon for specific functionalities.    
   
 ## Function ranking  
-I also tried ranking the functions by cyclomatic complexity and write complexity, to give us a list of potentially buggy functions to audit. The list was like 500 functions and the code was, indeed complex. Hard to read. I eventually used this in an LLM audit pass and the result was OK, it did what I needed it to do. There'll be a blog about that as well ;).  
+I also tried ranking the functions by cyclomatic complexity and write complexity, to give us a list of potentially buggy functions to audit. The list was like 500 functions and the code was, indeed complex, hard to read. I eventually used this in an LLM audit pass and the result was OK, it did what I needed it to do. There'll be a blog about that as well ;).  
   
 ## The threshold  
 The event which lead to the actual scanner.  
-Think about the standard memcpy signature, **_memcpy(dst, src, len)_**, I wanted to find usages where **dst** buffer capacity <= **len**. I was thinking of implementing some sort of range analysis in order to find bad usages of memcpy-like functions. Proper range analysis was a bit too complex for my tolerance. I thought, if I figure out alloc size, write size and max size, I could then flag wrong or dubious examples based on strings alone. I did not implement max size. Nor does my write size and alloc size resolve to a range, like in range analysis. I just compare expressions as strings and flag them for future review.  
+Think about the standard memcpy signature, **_memcpy(dst, src, len)_**, I wanted to find usages where **dst** buffer capacity <= **len**. I was thinking of implementing some sort of range analysis in order to find bad usages of memcpy-like functions. Proper range analysis was a bit too complex for my tolerance. I thought, if I figure out alloc size, write size and max size, I could then flag dubious examples based on strings alone. I did not implement max size. Nor does my write size and alloc size resolve to a range, like in range analysis. I just compare expressions as strings and flag them for future review.  
   
 Since I relied on memcpy-like functions in the **alloc != copy** scan, I wanted to find as many such functions in the code. What I ended up doing was write a joern query to find them. A sort of code cartography technique.  
 The substance of the query for finding memcpy-like functions is to look at the parameters of the functions, if one is used as source and another as destination in a copy loop, or if they are passed as arguments to a memcpy-like function, that function will be flagged.  
@@ -107,7 +106,7 @@ static bool r_bin_mdmp_init_directory_entry(struct r_bin_mdmp_obj *obj, struct m
     // ...   
 }  
 ```  
-At 1 it allocs **entry->location.data_size** and at 2 it ends writes **entry->location.data_size** bytes so it is fine. But the scanner did not know. However, the beauty of this hit is that it can be dismissed in about 5 seconds just from the scanner output. See:  
+At 1 it allocs **entry->location.data_size** and at 2 it ends writes **entry->location.data_size** bytes so it is fine. The scanner resolves **_R_NEWS (ut8, entry->location.data_size);_** to the the string "**ut8 * entry->location.data_size**" and it compares it to **entry->location.data_size**. This is a false positive but the beauty of this hit is that it can be dismissed in about 5 seconds just from the scanner output. See:  
 ```  
 cap=[ ((entry->location.data_size)*ut8) ](R_NEWS)  reach=[ (entry->location.data_size) ] ]]  
 ```  
@@ -125,7 +124,7 @@ This was a bug, reported and fixed here:
 - [Issue on github](https://github.com/radareorg/radare2/issues/26411)  
 - [PR on github](https://github.com/radareorg/radare2/pull/26412)  
   
-The gist of the bug is that the caller provided buffer capacity, but the actual copy size came from the reply of the gprobe device.  
+The gist of the bug is that while the caller provided buffer capacity, the callee disregarded the buffer cap and the actual copy size came from the reply of the gprobe device.  
 
 # Conclusions  
 10/10 would do again. At the time of writing, around 4 months have passed since I've done this and I've understood the value of simplicity. When working on this I was always thinking that this is too simple, nothing good will come out of it. Now that I've seen what darkness comes from high complexity, I think it is good to KISS most of the time.  
