@@ -106,7 +106,7 @@ static bool r_bin_mdmp_init_directory_entry(struct r_bin_mdmp_obj *obj, struct m
     // ...   
 }  
 ```  
-At 1 it allocs **entry->location.data_size** and at 2 it ends writes **entry->location.data_size** bytes so it is fine. The scanner resolves **_R_NEWS (ut8, entry->location.data_size);_** to the the string "**ut8 * entry->location.data_size**" and it compares it to **entry->location.data_size**. This is a false positive but the beauty of this hit is that it can be dismissed in about 5 seconds just from the scanner output. See:  
+At 1 it allocs **entry->location.data_size** and at 2 it ends up writing **entry->location.data_size** bytes so it is fine. The scanner resolves **_R_NEWS (ut8, entry->location.data_size);_** to the the string "**ut8 * entry->location.data_size**" and it compares it to **entry->location.data_size**. This is a false positive but the beauty of this hit is that it can be dismissed in about 5 seconds just from the scanner output. See:  
 ```  
 cap=[ ((entry->location.data_size)*ut8) ](R_NEWS)  reach=[ (entry->location.data_size) ] ]]  
 ```  
