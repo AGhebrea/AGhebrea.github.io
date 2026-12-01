@@ -66,7 +66,7 @@ While doing manual auditing I started understanding that reading code at around 
 I had a small tangent where I was thinking that functions that expand data such as decompression, unpacking, decoding && hex conversion routines have more potential for having out of bounds writes. However if I focus on finding the smallest operations that are wrong I can cast a wider net, and not have to do SW recon for specific functionalities.    
   
 ## Function ranking  
-I also tried ranking the functions by cyclomatic complexity and write complexity, to give us a list of potentially buggy functions to audit. The list was like 500 functions and the code was, indeed complex, hard to read. I eventually used this in an LLM audit pass and the result was OK, it did what I needed it to do. There'll be a blog about that as well ;).  
+I also tried ranking the functions by cyclomatic complexity and write complexity (you'll find out what I am referring to someday), to give us a list of potentially buggy functions to audit. The list was like 500 functions and the code was, indeed complex, hard to read. I eventually used this in an LLM audit pass and the result was OK, it did what I needed it to do. There'll be a blog about that as well ;).  
   
 ## The threshold  
 The event which lead to the actual scanner.  
