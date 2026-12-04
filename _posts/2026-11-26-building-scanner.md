@@ -45,21 +45,21 @@ This is the story of how I ended up writing the **alloc != copy** scanner.
   
 As you can see from the previous blog post, I've tried out fuzzing. Had some results, came to some conclusions, yet I wanted more.  
 Specifically more control over what I find. You start fuzzing and you get whatever, OOB R/DF/UAF/OOB W, who knows ?   
-Immagine that I knew nothing about doing VR, and wanted to learn. what better way than actually doing it ?  
+Imagine that I knew nothing about doing VR, and wanted to learn. what better way than actually doing it ?  
 I knew that writing past the end of a buffer can cause unexpected behavior and lead to issues, very cool stuff, however, at the time, I did not really know how to go about finding those bugs in real code. radare2 has like 1.1M SLOC. **_Where bugs ?_**  
   
-I wanted to focus on OOB Writes, specifically incorrect usage of memcpy-like functions. Capacity of buffer should be smaller than the length argument. The naive thing that I tried was to list all memcpy-like functions that had user tainted length parameter. I got a lot of hits, I did not record how many. The verification process was quite brutal, I immagine that is what assembly line work feels like.  
+I wanted to focus on OOB Writes, specifically incorrect usage of memcpy-like functions. Capacity of buffer should be smaller than the length argument. The naive thing that I tried was to list all memcpy-like functions that had user tainted length parameter. I got a lot of hits, I did not record how many. The verification process was quite brutal, I imagine that is what assembly line work feels like.  
   
 ## Code comprehension saga  
 After the naive attempt I tried to do something relatively more methodical.  
-I was searching for functions that can be misused and for their wrong usages. It might sound vague but that was my ojective and the results are as you'd expect.  
+I was searching for functions that can be misused and for their wrong usages. It might sound vague but that was my objective and the results are as you'd expect.  
 An example, if a reference for a field of a struct gets held across a **_forbidden_** boundary. See:  
 ```c  
 char* dst = ref->ptr;  
 ref->ptr = realloc(ref->ptr, nsize);  
 do_something(dst);  
 ```  
-By stumbling aimlessly trough te code [I found another bug](https://github.com/radareorg/radare2/issues/25982), however it was not security relevant because I did not focus on user influenced behavior. The method was something like: take top used structs, look at code that handles them, think about misuse patterns and then try to find usages using joern or the lang server.   
+By stumbling aimlessly trough the code [I found another bug](https://github.com/radareorg/radare2/issues/25982), however it was not security relevant because I did not focus on user influenced behavior. The method was something like: take top used structs, look at code that handles them, think about misuse patterns and then try to find usages using joern or the lang server.   
   
 While doing manual auditing I started understanding that reading code at around 200SLOC per hour makes this very, very time consuming. Eventually I ended up dropping it to focus on a smaller niche. Now that I have the privilege of hindsight, I can write a better resolution. The final verdict, at the time, was that it went too slow and it was not worth the effort. A lot of researchers read code and find bugs, so the technique obviously has merit in the right hands. What I was lacking was a focus point, something specific to search for. An idea was born, over the time it has matured and the current version is that I want to minimize the amount of code that I'll read, to focus only on the relevant code, the buggy code. For that I need to define exactly what I am looking for. The more clearly defined the target is, the more potential for finding desired patterns using code cartography, software recon, architecture recovery, program comprehension techniques. The scanner I ended up writing was the result of this.  
   
@@ -106,7 +106,7 @@ static bool r_bin_mdmp_init_directory_entry(struct r_bin_mdmp_obj *obj, struct m
     // ...   
 }  
 ```  
-At 1 it allocs **entry->location.data_size** and at 2 it ends up writing **entry->location.data_size** bytes so it is fine. The scanner resolves **_R_NEWS (ut8, entry->location.data_size);_** to the the string "**ut8 * entry->location.data_size**" and it compares it to **entry->location.data_size**. This is a false positive but the beauty of this hit is that it can be dismissed in about 5 seconds just from the scanner output. See:  
+At 1 it allocs **entry->location.data_size** and at 2 it ends up writing **entry->location.data_size** bytes so it is fine. The scanner resolves **_R_NEWS (ut8, entry->location.data_size);_** to the string "**ut8 * entry->location.data_size**" and it compares it to **entry->location.data_size**. This is a false positive but the beauty of this hit is that it can be dismissed in about 5 seconds just from the scanner output. See:  
 ```  
 cap=[ ((entry->location.data_size)*ut8) ](R_NEWS)  reach=[ (entry->location.data_size) ] ]]  
 ```  
